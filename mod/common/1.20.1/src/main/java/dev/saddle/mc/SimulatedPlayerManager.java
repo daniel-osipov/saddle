@@ -28,12 +28,16 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Manages simulated ServerPlayer instances on the Minecraft server thread.
  * All methods must run on the server thread.
  */
 final class SimulatedPlayerManager implements SimulatedPlayerLookup {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SimulatedPlayerManager.class);
+
     /** Reads the player from the packet listener, because vanilla respawn replaces the ServerPlayer instance. */
     private static final class PlayerEntry {
         final String name;
@@ -102,20 +106,52 @@ final class SimulatedPlayerManager implements SimulatedPlayerLookup {
         GameProfile profile = new GameProfile(uuid, name);
         ServerPlayer player = new ServerPlayer(server, targetLevel, profile);
         SimulatedPlayerConnection connection = new SimulatedPlayerConnection();
+        try {
+            server.getPlayerList().placeNewPlayer(connection, player);
 
-        server.getPlayerList().placeNewPlayer(connection, player);
+            boolean needsTeleport = options.dimensionId() != null || options.x() != null || options.y() != null || options.z() != null;
+            if (needsTeleport) {
+                double targetX = options.x() != null ? options.x() : targetLevel.getSharedSpawnPos().getX() + 0.5;
+                double targetY = options.y() != null ? options.y() : targetLevel.getSharedSpawnPos().getY();
+                double targetZ = options.z() != null ? options.z() : targetLevel.getSharedSpawnPos().getZ() + 0.5;
+                player.teleportTo(targetLevel, targetX, targetY, targetZ, player.getYRot(), player.getXRot());
+            }
+            player.setGameMode(gameType);
 
-        boolean needsTeleport = options.dimensionId() != null || options.x() != null || options.y() != null || options.z() != null;
-        if (needsTeleport) {
-            double targetX = options.x() != null ? options.x() : targetLevel.getSharedSpawnPos().getX() + 0.5;
-            double targetY = options.y() != null ? options.y() : targetLevel.getSharedSpawnPos().getY();
-            double targetZ = options.z() != null ? options.z() : targetLevel.getSharedSpawnPos().getZ() + 0.5;
-            player.teleportTo(targetLevel, targetX, targetY, targetZ, player.getYRot(), player.getXRot());
+            players.put(key, new PlayerEntry(name, player.connection, connection));
+        } catch (Throwable error) {
+            throw abortSpawn(server, name, player, connection, error);
         }
-        player.setGameMode(gameType);
-
-        players.put(key, new PlayerEntry(name, player.connection, connection));
         return SimulatedPlayerSerializer.summaryJson(player);
+    }
+
+    /**
+     * Logs why a spawn failed and disconnects the player if it already joined the player list.
+     * Before that, the vanilla disconnect would save the player without its mount and stop its advancements.
+     */
+    private static ToolException abortSpawn(
+        MinecraftServer server,
+        String name,
+        ServerPlayer player,
+        SimulatedPlayerConnection connection,
+        Throwable error
+    ) {
+        LOGGER.error("Couldn't place simulated player '{}' in world", name, error);
+        Component reason = Component.literal("Spawn failed");
+        try {
+            if (server.getPlayerList().getPlayer(player.getUUID()) != null) {
+                player.connection.disconnect(reason);
+            } else {
+                // Closing the channel fires the Fabric DISCONNECT event for mods that already handled JOIN.
+                connection.disconnect(reason);
+            }
+        } catch (Throwable disconnectError) {
+            LOGGER.error("Couldn't disconnect simulated player '{}' after the failed spawn", name, disconnectError);
+        }
+        return new ToolException(
+            StandardTools.ERR_SPAWN_FAILED,
+            "Player '" + name + "' could not join because of an exception; see server.logs"
+        );
     }
 
     JsonObject list() {

@@ -190,6 +190,7 @@ The client bridge ships inside the same Saddle jar, so enabling Saddle in a Mine
 | The CLI reports `session_not_found`. | Start the server or client with `-Dsaddle.enabled=true` or `SADDLE_ENABLED=true`, or pass `--session`. |
 | The CLI reports `connection_error`. | Make sure that Minecraft is running. A forced process kill can leave an old `session.json` file behind. |
 | The CLI reports `invalid_args`. | Place `--client`, `--session`, and `--timeout` before the subcommand, and pass a valid JSON object to `--args`. |
+| `player.spawn` reports `spawn_failed`. | A mod or the server threw an exception while the player joined, and Saddle disconnected the player. Read the stack trace in `server.logs`. |
 | A custom extension tool does not appear in `saddle tools`. | Check `server.logs` or `latest.log` for extension load errors, and follow [Write a Saddle extension](docs/extensions.md). |
 | A Minecraft 1.21.1 server hangs when stopping after rapid player respawn. | Wait about 40 ticks with `server.wait_ticks` before running `stop`, because vanilla Minecraft 1.21.1 can livelock during chunk unload. |
 

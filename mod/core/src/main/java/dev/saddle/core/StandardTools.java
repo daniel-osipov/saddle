@@ -54,6 +54,7 @@ public final class StandardTools {
     public static final String ERR_INVALID_ARGS = "invalid_args";
     public static final String ERR_PLAYER_ALREADY_EXISTS = "player_already_exists";
     public static final String ERR_PLAYER_NOT_FOUND = "player_not_found";
+    public static final String ERR_SPAWN_FAILED = "spawn_failed";
     public static final String ERR_INVALID_DIMENSION = "invalid_dimension";
     public static final String ERR_INVALID_GAME_MODE = "invalid_game_mode";
     public static final String ERR_ENTITY_NOT_FOUND = "entity_not_found";
